@@ -327,66 +327,58 @@ function renderExpandBody(taskId, t) {
     const spinner = document.getElementById('expandSpinner-' + taskId);
     const body    = document.getElementById('expandBody-'    + taskId);
 
-    const statusLabels = {
-        'beklemede':'Yapılacak','ilerliyor':'Devam Ediyor',
-        'durduruldu':'Beklemede','tamamlandı':'Tamamlandı'
-    };
-    const prioColors = {
-        'acil':'text-red-600 font-semibold','yüksek':'text-orange-600 font-semibold',
-        'orta':'text-amber-600','düşük':'text-slate-400'
-    };
-
     let html = '';
 
     // Açıklama
     if (t.description) {
-        html += `<p class="text-xs text-slate-600 leading-relaxed whitespace-pre-wrap border-l-2 border-brand-200 pl-2">${escHtml(t.description)}</p>`;
+        html += `<p class="text-xs text-slate-600 leading-relaxed whitespace-pre-wrap">${escHtml(t.description)}</p>`;
     }
 
-    // Meta satırı
-    const meta = [];
-    if (t.phase_name)     meta.push(`<span class="bg-indigo-50 text-indigo-600 px-1.5 py-0.5 rounded-full border border-indigo-100">📐 ${escHtml(t.phase_name)}</span>`);
-    if (t.milestone_name) meta.push(`<span class="bg-sky-50 text-sky-600 px-1.5 py-0.5 rounded-full border border-sky-100">🏁 ${escHtml(t.milestone_name)}</span>`);
-    if (t.target_page_url) meta.push(`<a href="${escHtml(t.target_page_url)}" target="_blank" class="text-brand-600 hover:underline truncate max-w-[140px] block">🔗 ${escHtml(t.target_page_keyword || t.target_page_url)}</a>`);
-    if (meta.length) {
-        html += `<div class="flex flex-wrap gap-1 text-[10px]">${meta.join('')}</div>`;
+    // Hedef sayfa
+    if (t.target_page_url) {
+        html += `<div class="text-xs">
+            <span class="text-slate-400">Hedef sayfa:</span>
+            <a href="${escHtml(t.target_page_url)}" target="_blank"
+               class="text-brand-600 hover:underline ml-1">${escHtml(t.target_page_keyword || t.target_page_url)}</a>
+        </div>`;
     }
 
-    // Alt bilgiler (subcategory, due date)
+    // Alt kategori + bitiş tarihi
     const info = [];
-    if (t.subcategory_name) info.push(`<span><span class="text-slate-400">Alt kategori:</span> ${escHtml(t.subcategory_name)}</span>`);
-    if (t.due_date)         info.push(`<span><span class="text-slate-400">Bitiş:</span> ${escHtml(t.due_date.split('T')[0])}</span>`);
+    if (t.subcategory_name) info.push(`<span class="text-slate-400">Alt kat.:</span> ${escHtml(t.subcategory_name)}`);
+    if (t.due_date)         info.push(`<span class="text-slate-400">Bitiş:</span> ${escHtml(t.due_date.split('T')[0])}`);
     if (info.length) {
-        html += `<div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">${info.join('')}</div>`;
+        html += `<div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">${info.map(i=>`<span>${i}</span>`).join('')}</div>`;
     }
 
-    // Madde listesi (task_items) — varsa
+    // Madde listesi (task_items)
     if (t.items && t.items.length > 0) {
         const done  = t.items.filter(i => i.is_used).length;
         const total = t.items.length;
         const pct   = Math.round(done / total * 100);
-        html += `<div class="pt-1">
+        html += `<div>
             <div class="flex items-center justify-between mb-1 text-xs text-slate-500">
-                <span>Maddeler</span>
+                <span class="font-medium">Kontrol listesi</span>
                 <span>${done}/${total}</span>
             </div>
-            <div class="w-full bg-slate-100 rounded-full h-1.5 mb-2">
-                <div class="bg-brand-500 h-1.5 rounded-full transition-all" style="width:${pct}%"></div>
+            <div class="w-full bg-slate-100 rounded-full h-1 mb-2">
+                <div class="bg-emerald-500 h-1 rounded-full" style="width:${pct}%"></div>
             </div>
-            <ul class="space-y-0.5">
+            <ul class="space-y-1">
                 ${t.items.map(i => `
-                <li class="flex items-start gap-1.5 text-xs ${i.is_used ? 'line-through text-slate-400' : 'text-slate-700'}">
-                    <svg class="w-3 h-3 mt-0.5 flex-shrink-0 ${i.is_used ? 'text-emerald-500' : 'text-slate-300'}" fill="${i.is_used ? 'currentColor' : 'none'}" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-                    </svg>
-                    ${escHtml(i.content)}
+                <li class="flex items-start gap-2 text-xs ${i.is_used ? 'text-slate-400' : 'text-slate-700'}">
+                    <span class="mt-0.5 w-3.5 h-3.5 rounded flex-shrink-0 border flex items-center justify-center
+                          ${i.is_used ? 'bg-emerald-500 border-emerald-500' : 'border-slate-300'}">
+                        ${i.is_used ? `<svg class="w-2 h-2 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/></svg>` : ''}
+                    </span>
+                    <span class="${i.is_used ? 'line-through' : ''}">${escHtml(i.content)}</span>
                 </li>`).join('')}
             </ul>
         </div>`;
     }
 
     if (!html) {
-        html = `<p class="text-xs text-slate-400 italic">Ek bilgi yok.</p>`;
+        html = `<p class="text-xs text-slate-400 italic py-2">Ek bilgi eklenmemiş.</p>`;
     }
 
     spinner.classList.add('hidden');
