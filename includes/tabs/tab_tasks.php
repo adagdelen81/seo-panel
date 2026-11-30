@@ -1,488 +1,514 @@
 <?php
-// includes/tabs/tab_tasks.php
-// Kanban görünümü: Faz şeridi + Durum sütunları (Model C)
+// includes/tabs/tab_tasks.php — Kanban (düz liste, Faz/MS badge'ları kart üzerinde)
+// SortableJS: sıra değişikliği (sort_order) + çapraz sütun (status değişikliği)
 ?>
 
 <?php
-// ── VERİ HAZIRLAMA ───────────────────────────────────────────────
+// ── VERİ HAZIRLAMA ─────────────────────────────────────────────────────────
 $filteredTasks = $tasks;
-if (isset($_GET['status']) && $_GET['status'] !== '') {
-    $filteredTasks = array_filter($tasks, fn($t) => $t['status'] === $_GET['status']);
-}
 if (isset($_GET['cat']) && $_GET['cat'] !== '') {
     $filteredTasks = array_filter($filteredTasks, fn($t) => $t['category_id'] == $_GET['cat']);
 }
 
-// Kanban sütunları — 3 temel durum gösterilir; iptal edildi kenara alınır
+// Kanban sütunları
 $kanbanCols = [
-    'beklemede'   => ['label' => 'Yapılacak',   'icon' => 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z',       'color' => 'slate'],
-    'ilerliyor'   => ['label' => 'Devam Ediyor', 'icon' => 'M13 10V3L4 14h7v7l9-11h-7z',                        'color' => 'blue'],
-    'durduruldu'  => ['label' => 'Beklemede',    'icon' => 'M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z',    'color' => 'amber'],
-    'tamamlandı'  => ['label' => 'Tamamlandı',   'icon' => 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z',   'color' => 'emerald'],
+    'beklemede'  => ['label' => 'Yapılacak',    'color' => 'slate',   'icon' => 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z'],
+    'ilerliyor'  => ['label' => 'Devam Ediyor', 'color' => 'blue',    'icon' => 'M13 10V3L4 14h7v7l9-11h-7z'],
+    'durduruldu' => ['label' => 'Beklemede',    'color' => 'amber',   'icon' => 'M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z'],
+    'tamamlandı' => ['label' => 'Tamamlandı',   'color' => 'emerald', 'icon' => 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z'],
 ];
-// iptal edildi + bilinmeyenler → ek sütun gerekirse göster
-$extraStatuses = array_diff(array_keys(array_count_values(array_column($tasks, 'status'))), array_keys($kanbanCols));
 
-// Faz haritası
-$phaseMap  = [];
-foreach ($phases as $ph) { $phaseMap[$ph['id']] = $ph; }
+// Faz haritası (project.php zaten $phaseMap oluşturuyor, güvence için yeniden)
+$phMap = [];
+foreach ($phases as $ph) { $phMap[$ph['id']] = $ph; }
 
-// Milestone → Faz grupla
-$msInPhase = []; // phase_id => [milestones]
-$msNoPhase = []; // faz ataması olmayan milestones
+// Milestone → Faz adını hazırla (kart badge'ı için)
+// $milestoneMap zaten project.php'de var
+$msPhaseLabel = []; // milestone_id => faz adı kısa
 foreach ($milestones as $ms) {
-    if (!empty($ms['phase_id']) && isset($phaseMap[$ms['phase_id']])) {
-        $msInPhase[$ms['phase_id']][] = $ms;
-    } else {
-        $msNoPhase[] = $ms;
+    if (!empty($ms['phase_id']) && isset($phMap[$ms['phase_id']])) {
+        $msPhaseLabel[$ms['id']] = $phMap[$ms['phase_id']]['name'];
     }
 }
 
-// Görevleri milestone_id bazlı grupla
-$tasksByMilestone = [];
-$noMilestoneTasks = [];
+// Görevleri sütunlara ayır
+$colTasks = ['beklemede' => [], 'ilerliyor' => [], 'durduruldu' => [], 'tamamlandı' => []];
 foreach ($filteredTasks as $task) {
-    $msId = $task['milestone_id'] ?? null;
-    if (!$msId || !isset($milestoneMap[$msId])) {
-        $noMilestoneTasks[] = $task;
-    } else {
-        $tasksByMilestone[$msId][] = $task;
+    $st = $task['status'] ?? 'beklemede';
+    if (!isset($colTasks[$st])) $colTasks['beklemede'][] = $task; // bilinmeyen → yapılacak
+    else $colTasks[$st][] = $task;
+}
+
+// Kategori listesi (filtre dropdown)
+$allCategories = [];
+foreach ($tasks as $t) {
+    if (!empty($t['category_id']) && !isset($allCategories[$t['category_id']])) {
+        $allCategories[$t['category_id']] = ['name' => $t['category_name'], 'color' => $t['category_color'] ?? '#94a3b8'];
     }
 }
 
-// Faz tamamlanma oranı (görev bazlı)
-function phaseDonePercent(array $phaseMilestones, array $tasksByMs): int {
-    $total = $done = 0;
-    foreach ($phaseMilestones as $ms) {
-        $t = $tasksByMs[$ms['id']] ?? [];
-        $total += count($t);
-        $done  += count(array_filter($t, fn($x) => $x['status'] === 'tamamlandı'));
-    }
-    return $total > 0 ? (int)round($done / $total * 100) : 0;
-}
-
-// Renk sınıfları yardımcısı
-function colColors(string $color): array {
-    return match($color) {
-        'blue'    => ['head' => 'bg-blue-50 border-blue-200',    'dot' => 'bg-blue-500',    'txt' => 'text-blue-700',    'badge' => 'bg-blue-100 text-blue-700'],
-        'amber'   => ['head' => 'bg-amber-50 border-amber-200',  'dot' => 'bg-amber-400',   'txt' => 'text-amber-700',   'badge' => 'bg-amber-100 text-amber-700'],
-        'emerald' => ['head' => 'bg-emerald-50 border-emerald-200','dot'=> 'bg-emerald-500', 'txt' => 'text-emerald-700', 'badge' => 'bg-emerald-100 text-emerald-700'],
-        default   => ['head' => 'bg-slate-50 border-slate-200',  'dot' => 'bg-slate-400',   'txt' => 'text-slate-600',   'badge' => 'bg-slate-100 text-slate-600'],
+// Öncelik renk/etiket
+function taskPrioMeta(string $p): array {
+    return match($p) {
+        'yüksek','acil' => ['label' => $p === 'acil' ? 'Acil' : 'Yüksek', 'cls' => 'bg-red-100 text-red-700'],
+        'orta'          => ['label' => 'Orta',   'cls' => 'bg-amber-100 text-amber-700'],
+        default         => ['label' => 'Düşük',  'cls' => 'bg-slate-100 text-slate-500'],
     };
 }
+
+$isSeoTeam = in_array($currentUserRole ?? '', ['admin', 'seo_team']);
 ?>
 
-<!-- ── ÜST ARAÇ ÇUBUĞU ─────────────────────────────────────────── -->
-<div class="flex flex-wrap items-center gap-2 mb-5">
+<!-- ── TOOLBAR ──────────────────────────────────────────────────────────── -->
+<div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <div class="flex items-center gap-2">
+        <!-- Kategori filtre -->
+        <select id="kanbanCatFilter" onchange="applyKanbanFilter()"
+            class="text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-white text-slate-600 focus:outline-none focus:ring-2 focus:ring-brand-300">
+            <option value="">Tüm Kategoriler</option>
+            <?php foreach ($allCategories as $cid => $cat): ?>
+                <option value="<?= $cid ?>" <?= (($_GET['cat'] ?? '') == $cid ? 'selected' : '') ?>>
+                    <?= htmlspecialchars($cat['name']) ?>
+                </option>
+            <?php endforeach; ?>
+        </select>
 
-    <?php if ($showCompanyTasks): ?>
-    <a href="?id=<?= $projectId ?>&tab=company_tasks"
-        class="inline-flex items-center gap-2 text-xs font-semibold px-2.5 py-1.5 rounded-full border transition-all bg-white text-slate-500 border-slate-200 hover:border-brand-300 hover:text-brand-600"
-        title="Firma görevlerine geç">
-        <span class="relative inline-flex w-8 h-4 rounded-full bg-slate-200 flex-shrink-0">
-            <span class="absolute top-0.5 left-0.5 w-3 h-3 bg-white rounded-full shadow-sm transition-transform translate-x-0"></span>
-            <span class="absolute inset-0 rounded-full animate-ping bg-brand-400 opacity-20"></span>
+        <span class="text-xs text-slate-400 ml-1">
+            <?= count($filteredTasks) ?> görev
         </span>
-        Firma Görevleri
-    </a>
-    <?php endif; ?>
+    </div>
 
-    <!-- Kategori filtresi -->
-    <?php if (!empty($categories)): ?>
-    <select id="kanbanCatFilter" onchange="applyKanbanFilter()"
-        class="text-xs border border-slate-200 rounded-full px-3 py-1.5 bg-white text-slate-600 hover:border-brand-300 focus:outline-none focus:ring-2 focus:ring-brand-300 cursor-pointer">
-        <option value="">Tüm Kategoriler (<?= count($filteredTasks) ?>)</option>
-        <?php foreach ($categories as $cat):
-            $catCount = count(array_filter($filteredTasks, fn($t) => $t['category_id'] == $cat['id']));
-            $sel = ($_GET['cat'] ?? '') == $cat['id'] ? 'selected' : '';
-        ?>
-        <option value="<?= $cat['id'] ?>" <?= $sel ?>><?= htmlspecialchars($cat['name']) ?> (<?= $catCount ?>)</option>
-        <?php endforeach; ?>
-    </select>
-    <?php endif; ?>
+    <div class="flex items-center gap-2">
+        <!-- İş Akışı bağlantısı -->
+        <a href="?id=<?= $projectId ?>&tab=workflow"
+           class="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-brand-600 transition-colors">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                      d="M4 6h16M4 10h10M4 14h6"/>
+            </svg>
+            İş Akışı
+        </a>
 
-    <!-- Görünüm toggle: Liste ↔ Kanban -->
-    <div class="ml-auto flex items-center gap-1 bg-slate-100 rounded-full p-0.5">
-        <a href="?id=<?= $projectId ?>&tab=tasks&view=list<?= isset($_GET['cat']) ? '&cat='.$_GET['cat'] : '' ?>"
-            class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium transition-colors <?= ($_GET['view'] ?? '') === 'list' ? 'bg-white text-slate-700 shadow-sm' : 'text-slate-500 hover:text-slate-700' ?>">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
-            Liste
-        </a>
-        <a href="?id=<?= $projectId ?>&tab=tasks&view=board<?= isset($_GET['cat']) ? '&cat='.$_GET['cat'] : '' ?>"
-            class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium transition-colors <?= ($_GET['view'] ?? 'board') !== 'list' ? 'bg-white text-slate-700 shadow-sm' : 'text-slate-500 hover:text-slate-700' ?>">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2"/></svg>
-            Pano
-        </a>
+        <?php if ($isSeoTeam): ?>
+        <button onclick="openAddTaskModal(null)"
+            class="inline-flex items-center gap-1.5 bg-brand-500 hover:bg-brand-600 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-colors">
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/>
+            </svg>
+            Görev Ekle
+        </button>
+        <?php endif; ?>
     </div>
 </div>
 
-<?php if (empty($filteredTasks)): ?>
-<div class="text-center py-20">
-    <svg class="w-16 h-16 text-slate-300 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
-    <p class="text-slate-500 text-lg">Henüz görev bulunmuyor</p>
-    <p class="text-slate-400 text-sm mt-1">Yeni bir görev ekleyerek başlayın</p>
-</div>
-<?php elseif (($_GET['view'] ?? 'board') === 'list'): ?>
+<!-- ── KANBAN BOARD ─────────────────────────────────────────────────────── -->
+<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4" id="kanbanBoard">
 
-<?php // ── LİSTE GÖRÜNÜMÜ (eski tab_tasks_list_backup.php mantığı) ── ?>
-<?php include __DIR__ . '/tab_tasks_list_backup.php'; // Yedek dosya — liste mod ?>
+<?php foreach ($kanbanCols as $status => $col):
+    $colorMap = [
+        'slate'   => ['header' => 'bg-slate-100 text-slate-600',  'dot' => 'bg-slate-400',    'border' => 'border-slate-200',  'count' => 'bg-slate-200 text-slate-600'],
+        'blue'    => ['header' => 'bg-blue-50 text-blue-700',     'dot' => 'bg-blue-500',     'border' => 'border-blue-100',   'count' => 'bg-blue-100 text-blue-700'],
+        'amber'   => ['header' => 'bg-amber-50 text-amber-700',   'dot' => 'bg-amber-500',    'border' => 'border-amber-100',  'count' => 'bg-amber-100 text-amber-700'],
+        'emerald' => ['header' => 'bg-emerald-50 text-emerald-700','dot' => 'bg-emerald-500', 'border' => 'border-emerald-100','count' => 'bg-emerald-100 text-emerald-700'],
+    ];
+    $cm = $colorMap[$col['color']];
+    $cnt = count($colTasks[$status]);
+?>
 
-<?php else: ?>
-<?php // ── KANBAN / PANO GÖRÜNÜMÜ ─────────────────────────────── ?>
+<div class="flex flex-col min-h-[400px]">
 
-<div class="space-y-6" id="kanbanWrap">
+    <!-- Sütun başlığı -->
+    <div class="flex items-center justify-between px-3 py-2.5 rounded-xl mb-3 <?= $cm['header'] ?>">
+        <div class="flex items-center gap-2">
+            <svg class="w-4 h-4 opacity-70" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="<?= $col['icon'] ?>"/>
+            </svg>
+            <span class="text-sm font-semibold"><?= $col['label'] ?></span>
+        </div>
+        <span class="text-xs font-medium px-1.5 py-0.5 rounded-full <?= $cm['count'] ?>"><?= $cnt ?></span>
+    </div>
 
-<?php
-// ── YARDIMCI: Bir milestone için Kanban kartlarını render et ──
-function renderKanbanMilestone(array $ms, array $msTasks, array $kanbanCols, bool $isSeoTeam, bool $isAdmin, array $user, array $statusOptions, array $statusColors, array $statusDots, array $attachmentCounts, array $targetPages, bool $isPeriodik, array $statusLabels, array $statusInlineStyles, array $statusDotColors, array $categories): void {
-    $msId       = $ms['id'];
-    $totalT     = count($msTasks);
-    $doneT      = count(array_filter($msTasks, fn($t) => $t['status'] === 'tamamlandı'));
-    $pct        = $totalT > 0 ? (int)round($doneT / $totalT * 100) : 0;
-    $isDone     = !empty($ms['is_done']);
-    ?>
-    <!-- Milestone satırı başlığı -->
-    <div class="ms-kanban-block rounded-xl border border-slate-200 overflow-hidden mb-3" id="ms-block-<?= $msId ?>">
-        <div class="flex items-center gap-2 px-4 py-2.5 cursor-pointer select-none"
-             style="background:#3b82f6"
-             onclick="toggleKanbanMs(<?= $msId ?>)">
-            <?php if ($isDone): ?>
-            <svg class="w-4 h-4 text-emerald-300 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" class="ms-check-path"/></svg>
-            <?php else: ?>
-            <span class="w-4 h-4 flex-shrink-0 animate-spin" style="animation-duration:2s">
-                <svg class="w-4 h-4 text-white/60" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-            </span>
-            <?php endif; ?>
-            <span class="font-semibold text-white text-sm flex-1 truncate"><?= htmlspecialchars($ms['title']) ?></span>
-            <?php if (!empty($ms['due_date'])): ?>
-            <span class="text-xs text-white/60 flex-shrink-0 hidden sm:flex items-center gap-1">
-                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                <?= date('d.m.Y', strtotime($ms['due_date'])) ?>
-            </span>
-            <?php endif; ?>
-            <!-- Progress -->
-            <div class="flex items-center gap-2 flex-shrink-0">
-                <span class="text-xs text-white/70"><?= $doneT ?>/<?= $totalT ?></span>
-                <?php if ($totalT > 0): ?>
-                <div class="w-20 h-1.5 bg-white/20 rounded-full overflow-hidden">
-                    <div class="h-full bg-emerald-400 rounded-full transition-all" style="width:<?= $pct ?>%"></div>
+    <!-- Kart listesi (SortableJS bağlanır) -->
+    <div id="col-<?= $status ?>"
+         data-status="<?= $status ?>"
+         class="kanban-col flex-1 flex flex-col gap-2.5 px-0.5 pb-2 min-h-[200px] rounded-xl transition-colors"
+         style="outline: 2px dashed transparent; outline-offset: 4px;">
+
+        <?php foreach ($colTasks[$status] as $task):
+            $msId   = $task['milestone_id'] ?? null;
+            $ms     = $msId ? ($milestoneMap[$msId] ?? null) : null;
+            $phLbl  = $msId && isset($msPhaseLabel[$msId]) ? $msPhaseLabel[$msId] : null;
+            $prio   = taskPrioMeta($task['priority'] ?? 'düşük');
+            $catClr = $task['category_color'] ?? '#94a3b8';
+        ?>
+        <div class="kanban-card bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-all cursor-pointer group"
+             data-id="<?= $task['id'] ?>"
+             data-status="<?= htmlspecialchars($task['status'] ?? 'beklemede') ?>"
+             onclick="openTaskModal(<?= $task['id'] ?>)">
+
+            <!-- Üst şerit: kategori rengi + öncelik -->
+            <div class="flex items-center justify-between px-3 pt-2.5 pb-1">
+                <div class="flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full flex-shrink-0" style="background:<?= htmlspecialchars($catClr) ?>"></span>
+                    <span class="text-xs text-slate-400 truncate max-w-[100px]"><?= htmlspecialchars($task['category_name'] ?? '') ?></span>
                 </div>
-                <span class="text-xs text-white/80 font-semibold"><?= $pct ?>%</span>
+                <span class="text-[10px] font-medium px-1.5 py-0.5 rounded-full <?= $prio['cls'] ?>">
+                    <?= $prio['label'] ?>
+                </span>
+            </div>
+
+            <!-- Görev başlığı -->
+            <div class="px-3 pb-2">
+                <p class="text-sm font-medium text-slate-800 leading-snug group-hover:text-brand-700 transition-colors line-clamp-2">
+                    <?= htmlspecialchars($task['title']) ?>
+                </p>
+            </div>
+
+            <!-- Faz + Milestone badge'ları -->
+            <?php if ($phLbl || $ms): ?>
+            <div class="flex flex-wrap gap-1 px-3 pb-2">
+                <?php if ($phLbl): ?>
+                <span class="inline-flex items-center gap-0.5 text-[10px] font-medium bg-indigo-50 text-indigo-600 px-1.5 py-0.5 rounded-full border border-indigo-100">
+                    <svg class="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0l-4-4m4 4l-4 4"/></svg>
+                    <?= htmlspecialchars($phLbl) ?>
+                </span>
+                <?php endif; ?>
+                <?php if ($ms): ?>
+                <span class="inline-flex items-center gap-0.5 text-[10px] font-medium bg-sky-50 text-sky-600 px-1.5 py-0.5 rounded-full border border-sky-100">
+                    <svg class="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 18.657A8 8 0 016.343 7.343"/></svg>
+                    <?= mb_strimwidth(htmlspecialchars($ms['name']), 0, 22, '…') ?>
+                </span>
                 <?php endif; ?>
             </div>
-            <svg id="ms-chevron-<?= $msId ?>" class="w-4 h-4 text-white/50 flex-shrink-0 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
-        </div>
-
-        <!-- Kanban Sütunları -->
-        <div id="ms-kanban-cols-<?= $msId ?>" class="p-3 bg-white">
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <?php foreach ($kanbanCols as $statusKey => $col):
-                    $colTasks = array_filter($msTasks, fn($t) => $t['status'] === $statusKey);
-                    $cc       = colColors($col['color']);
-                ?>
-                <div class="kanban-col rounded-lg border <?= $cc['head'] ?> flex flex-col min-h-[80px]"
-                     data-ms-id="<?= $msId ?>" data-status="<?= $statusKey ?>">
-                    <!-- Sütun başlığı -->
-                    <div class="flex items-center gap-1.5 px-3 py-2 border-b <?= $cc['head'] ?>">
-                        <span class="w-2 h-2 rounded-full <?= $cc['dot'] ?> flex-shrink-0"></span>
-                        <span class="text-xs font-semibold <?= $cc['txt'] ?> flex-1"><?= $col['label'] ?></span>
-                        <?php if (count($colTasks) > 0): ?>
-                        <span class="text-xs font-bold <?= $cc['badge'] ?> px-1.5 py-0.5 rounded-full"><?= count($colTasks) ?></span>
-                        <?php endif; ?>
-                    </div>
-                    <!-- Kartlar -->
-                    <div class="p-2 space-y-2 flex-1 kanban-cards" data-ms-id="<?= $msId ?>" data-status="<?= $statusKey ?>">
-                        <?php foreach ($colTasks as $task):
-                            $isMyTask   = ($task['assignee_id'] == $user['id']);
-                            $attCount   = $attachmentCounts[$task['id']] ?? 0;
-                            $catColor   = $task['category_color'] ?? '#94a3b8';
-                            $catName    = $task['category_name'] ?? '';
-                            $catSubName = $task['subcategory_name'] ?? '';
-                            $dur        = $task['duration_minutes'] ?? null;
-                            $durLabel   = $dur ? ($dur >= 60 ? round($dur/60,1).'sa' : $dur.'dk') : '';
-                            $prio       = $task['priority'] ?? '';
-                            $prioColors = ['acil' => 'text-red-600 bg-red-50', 'yüksek' => 'text-orange-600 bg-orange-50', 'normal' => 'text-slate-500 bg-slate-50', 'düşük' => 'text-green-600 bg-green-50'];
-                            $prioClass  = $prioColors[$prio] ?? 'text-slate-400 bg-slate-50';
-                        ?>
-                        <!-- Görev kartı -->
-                        <div class="kanban-card bg-white rounded-lg border border-slate-200 shadow-sm hover:shadow-md hover:border-brand-300 transition-all cursor-pointer p-2.5 group"
-                             data-id="<?= $task['id'] ?>"
-                             onclick="openTaskModal(<?= $task['id'] ?>)">
-                            <!-- Kategori şeridi -->
-                            <?php if ($catName): ?>
-                            <div class="flex items-center gap-1 mb-1.5">
-                                <span class="w-2 h-2 rounded-full flex-shrink-0" style="background:<?= htmlspecialchars($catColor) ?>"></span>
-                                <span class="text-xs text-slate-500 truncate"><?= htmlspecialchars($catName) ?><?= $catSubName ? ' · '.$catSubName : '' ?></span>
-                            </div>
-                            <?php endif; ?>
-
-                            <!-- Başlık -->
-                            <p class="text-xs font-medium text-slate-800 leading-snug mb-2"><?= htmlspecialchars($task['title']) ?></p>
-
-                            <!-- Alt bilgiler -->
-                            <div class="flex flex-wrap items-center gap-1 mt-auto">
-                                <?php if ($isMyTask): ?>
-                                <span class="text-xs text-brand-700 bg-brand-50 px-1.5 py-0.5 rounded-full font-medium">Benim</span>
-                                <?php elseif ($task['assignee_name']): ?>
-                                <span class="text-xs text-slate-500 bg-slate-50 px-1.5 py-0.5 rounded-full truncate max-w-[70px]" title="<?= htmlspecialchars($task['assignee_name']) ?>"><?= htmlspecialchars($task['assignee_name']) ?></span>
-                                <?php endif; ?>
-
-                                <?php if ($prio && $prio !== 'normal'): ?>
-                                <span class="text-xs <?= $prioClass ?> px-1.5 py-0.5 rounded-full"><?= ucfirst($prio) ?></span>
-                                <?php endif; ?>
-
-                                <?php if ($task['work_month']): ?>
-                                <span class="text-xs text-violet-600 bg-violet-50 px-1.5 py-0.5 rounded-full"><?= $task['work_month'] ?>. Ay</span>
-                                <?php endif; ?>
-
-                                <?php if ($attCount > 0): ?>
-                                <span class="text-xs text-slate-400 flex items-center gap-0.5">
-                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg>
-                                    <?= $attCount ?>
-                                </span>
-                                <?php endif; ?>
-
-                                <?php if ($durLabel): ?>
-                                <span class="text-xs text-slate-400 flex items-center gap-0.5 ml-auto">
-                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0"/></svg>
-                                    <?= $durLabel ?>
-                                </span>
-                                <?php endif; ?>
-
-                                <!-- Okunmamış yorum badge -->
-                                <span class="unread-badge hidden items-center gap-0.5 text-xs font-bold text-white bg-blue-600 px-1.5 py-0.5 rounded-full" id="unread-badge-<?= $task['id'] ?>">
-                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
-                                    <span class="badge-count"></span>
-                                </span>
-                            </div>
-                        </div>
-                        <?php endforeach; ?>
-
-                        <?php if (empty($colTasks)): ?>
-                        <div class="text-center py-4 text-xs text-slate-300 italic">—</div>
-                        <?php endif; ?>
-
-                        <?php if ($isSeoTeam && $statusKey === 'beklemede'): ?>
-                        <button onclick="event.stopPropagation(); openAddTaskModal(<?= $msId ?>)"
-                            class="w-full text-xs text-slate-400 hover:text-brand-600 hover:bg-brand-50 border border-dashed border-slate-200 hover:border-brand-300 rounded-lg py-2 transition-colors flex items-center justify-center gap-1 mt-1">
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-                            Görev ekle
-                        </button>
-                        <?php endif; ?>
-                    </div>
-                </div>
-                <?php endforeach; // kanbanCols ?>
-            </div>
-        </div>
-    </div>
-    <?php
-}
-?>
-
-<?php
-// ── FAZ BLOKLARI ─────────────────────────────────────────────────
-foreach ($phases as $phase):
-    $phaseMilestones = $msInPhase[$phase['id']] ?? [];
-    $phasePct        = phaseDonePercent($phaseMilestones, $tasksByMilestone);
-    $phaseId         = (int)$phase['id'];
-    $phaseMsCount    = count($phaseMilestones);
-    $phaseDone       = count(array_filter($phaseMilestones, fn($m) => !empty($m['is_done'])));
-?>
-<!-- FAZ BLOĞU -->
-<div class="phase-block" id="phase-block-<?= $phaseId ?>" data-phase-id="<?= $phaseId ?>">
-    <!-- Faz Başlık Şeridi -->
-    <div class="flex items-center gap-2 px-4 py-3 rounded-xl mb-3 cursor-pointer select-none group"
-         style="background:linear-gradient(135deg,#eef2ff 0%,#f0f9ff 100%)"
-         onclick="togglePhase(<?= $phaseId ?>)">
-        <?php if ($isSeoTeam): ?>
-        <div class="phase-drag-handle cursor-grab p-1 text-indigo-300 hover:text-indigo-600 flex-shrink-0" onclick="event.stopPropagation()">
-            <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><circle cx="9" cy="5" r="1.5"/><circle cx="15" cy="5" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="15" cy="19" r="1.5"/></svg>
-        </div>
-        <?php endif; ?>
-        <svg class="w-4 h-4 text-indigo-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
-        <span class="text-sm font-bold text-indigo-900 flex-1 truncate"><?= htmlspecialchars($phase['title']) ?></span>
-        <!-- İstatistikler -->
-        <div class="flex items-center gap-3 flex-shrink-0">
-            <span class="text-xs text-indigo-400"><?= $phaseDone ?>/<?= $phaseMsCount ?> milestone</span>
-            <?php if ($phaseMsCount > 0): ?>
-            <div class="hidden sm:flex items-center gap-2">
-                <div class="w-24 h-1.5 bg-indigo-100 rounded-full overflow-hidden">
-                    <div class="h-full bg-emerald-400 rounded-full transition-all" style="width:<?= $phasePct ?>%"></div>
-                </div>
-                <span class="text-xs text-indigo-600 font-semibold"><?= $phasePct ?>%</span>
-            </div>
             <?php endif; ?>
-        </div>
-        <!-- Faz aksiyonları -->
-        <?php if ($isSeoTeam): ?>
-        <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onclick="event.stopPropagation()">
-            <button onclick="openCreateMilestoneForPhase(<?= $phaseId ?>)" class="p-1 text-indigo-300 hover:text-indigo-700 rounded transition-colors" title="Milestone ekle">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-            </button>
-            <button onclick="openEditPhaseModal(<?= $phaseId ?>, '<?= addslashes(htmlspecialchars($phase['title'])) ?>')" class="p-1 text-indigo-300 hover:text-indigo-700 rounded transition-colors" title="Düzenle">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-            </button>
-            <button onclick="deletePhase(<?= $phaseId ?>)" class="p-1 text-indigo-300 hover:text-red-500 rounded transition-colors">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-            </button>
-        </div>
-        <?php endif; ?>
-        <!-- Toggle oku -->
-        <svg id="phase-chev-<?= $phaseId ?>" class="w-4 h-4 text-indigo-400 flex-shrink-0 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
-    </div>
 
-    <!-- Faz içindeki Milestone'lar (Kanban) -->
-    <div id="phase-ms-<?= $phaseId ?>" class="hidden ml-4 border-l-2 border-indigo-100 pl-4 space-y-3 pb-2">
-        <?php if (empty($phaseMilestones)): ?>
-        <p class="text-xs text-slate-400 italic py-2">Bu fazda milestone yok</p>
-        <?php endif; ?>
-        <?php foreach ($phaseMilestones as $ms):
-            $msTasks = $tasksByMilestone[$ms['id']] ?? [];
-            renderKanbanMilestone($ms, $msTasks, $kanbanCols, $isSeoTeam, $isAdmin, $user, $statusOptions, $statusColors, $statusDots, $attachmentCounts, $targetPages, $isPeriodik, $statusLabels, $statusInlineStyles, $statusDotColors, $categories ?? []);
-        endforeach; ?>
-    </div>
-</div>
-<?php endforeach; // phases ?>
-
-<?php // ── FAZ ATANMAMIŞ MİLESTONE'LAR ───────────────────────── ?>
-<?php if (!empty($msNoPhase)): ?>
-<div class="mt-2">
-    <?php if (!empty($phases)): ?>
-    <div class="flex items-center gap-2 my-3">
-        <div class="flex-1 h-px bg-slate-200"></div>
-        <span class="text-xs text-slate-400 font-medium px-2">Faz Atanmamış</span>
-        <div class="flex-1 h-px bg-slate-200"></div>
-    </div>
-    <?php endif; ?>
-    <?php foreach ($msNoPhase as $ms):
-        $msTasks = $tasksByMilestone[$ms['id']] ?? [];
-        renderKanbanMilestone($ms, $msTasks, $kanbanCols, $isSeoTeam, $isAdmin, $user, $statusOptions, $statusColors, $statusDots, $attachmentCounts, $targetPages, $isPeriodik, $statusLabels, $statusInlineStyles, $statusDotColors, $categories ?? []);
-    endforeach; ?>
-</div>
-<?php endif; ?>
-
-<?php // ── MİLESTONE ATANMAMIŞ GÖREVLER ─────────────────────── ?>
-<?php if (!empty($noMilestoneTasks)): ?>
-<div class="mt-4">
-    <div class="flex items-center gap-2 mb-3">
-        <div class="flex-1 h-px bg-slate-200"></div>
-        <span class="text-xs text-slate-400 font-medium px-2">Milestone Atanmamış (<?= count($noMilestoneTasks) ?>)</span>
-        <div class="flex-1 h-px bg-slate-200"></div>
-    </div>
-    <?php $fakeMs = ['id' => 0, 'title' => 'Atanmamış', 'is_done' => false, 'due_date' => null];
-    renderKanbanMilestone($fakeMs, $noMilestoneTasks, $kanbanCols, $isSeoTeam, $isAdmin, $user, $statusOptions, $statusColors, $statusDots, $attachmentCounts, $targetPages, $isPeriodik, $statusLabels, $statusInlineStyles, $statusDotColors, $categories ?? []); ?>
-</div>
-<?php endif; ?>
-
-</div><!-- /kanbanWrap -->
-
-<?php endif; // view board/list ?>
-
-<!-- ── GÖREV DETAY MODAL ─────────────────────────────────────── -->
-<div id="taskModal" class="fixed inset-0 z-50 hidden" onclick="closeTaskModal()">
-    <div class="absolute inset-0 bg-black/40 backdrop-blur-sm"></div>
-    <div class="absolute inset-y-0 right-0 w-full max-w-2xl bg-white shadow-2xl flex flex-col" onclick="event.stopPropagation()">
-        <!-- Modal başlık -->
-        <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100 flex-shrink-0">
-            <h3 class="text-sm font-semibold text-slate-700">Görev Detayı</h3>
-            <div class="flex items-center gap-2">
-                <button id="taskModalEditBtn" onclick="" class="text-xs text-brand-600 hover:text-brand-700 font-medium px-3 py-1.5 rounded-lg border border-brand-200 hover:bg-brand-50 transition-colors hidden">
-                    Düzenle
-                </button>
-                <button onclick="closeTaskModal()" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                </button>
+            <!-- Alt bilgi: atanan, süre, ay -->
+            <div class="flex items-center justify-between px-3 pt-1.5 pb-2.5 border-t border-slate-100 mt-0.5">
+                <div class="flex items-center gap-2">
+                    <?php if (!empty($task['assignee_name'])): ?>
+                    <span class="inline-flex items-center gap-1 text-[10px] text-slate-500">
+                        <span class="w-4 h-4 rounded-full bg-brand-100 text-brand-600 flex items-center justify-center font-bold text-[9px]">
+                            <?= mb_strtoupper(mb_substr($task['assignee_name'], 0, 1)) ?>
+                        </span>
+                        <?= htmlspecialchars(mb_strimwidth($task['assignee_name'], 0, 10, '…')) ?>
+                    </span>
+                    <?php endif; ?>
+                </div>
+                <div class="flex items-center gap-2 text-[10px] text-slate-400">
+                    <?php if (!empty($task['work_month'])): ?>
+                    <span><?= htmlspecialchars($task['work_month']) ?></span>
+                    <?php endif; ?>
+                    <?php if (!empty($task['estimated_hours'])): ?>
+                    <span class="inline-flex items-center gap-0.5">
+                        <svg class="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <?= $task['estimated_hours'] ?>s
+                    </span>
+                    <?php endif; ?>
+                    <?php if (!empty($task['items_count']) && $task['items_count'] > 0): ?>
+                    <span class="inline-flex items-center gap-0.5">
+                        <svg class="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                        <?= $task['items_count'] ?>
+                    </span>
+                    <?php endif; ?>
+                </div>
             </div>
         </div>
-        <!-- Modal içerik — dinamik yükleme -->
-        <div id="taskModalBody" class="flex-1 overflow-y-auto p-6">
-            <div class="flex items-center justify-center h-32">
-                <svg class="animate-spin w-6 h-6 text-brand-400" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+        <?php endforeach; ?>
+
+        <!-- Boş sütun placeholder (SortableJS drop hedefi için) -->
+        <?php if ($cnt === 0): ?>
+        <div class="kanban-empty-placeholder flex flex-col items-center justify-center gap-2 py-8 rounded-xl border-2 border-dashed border-slate-200 text-slate-300 select-none pointer-events-none">
+            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+            <span class="text-xs">Görev yok</span>
+        </div>
+        <?php endif; ?>
+
+    </div><!-- /kanban-col -->
+
+</div><!-- /column wrapper -->
+
+<?php endforeach; ?>
+</div><!-- /kanbanBoard -->
+
+
+<!-- ── GÖREV DETAY MODAL (slide-in) ─────────────────────────────────────── -->
+<div id="taskModal" class="fixed inset-0 z-50 hidden">
+    <!-- Overlay -->
+    <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" onclick="closeTaskModal()"></div>
+    <!-- Panel -->
+    <div id="taskModalPanel"
+         class="absolute top-0 right-0 h-full w-full max-w-2xl bg-white shadow-2xl flex flex-col
+                translate-x-full transition-transform duration-300 ease-out">
+        <!-- Başlık bar -->
+        <div class="flex items-center justify-between px-6 py-4 border-b border-slate-200 flex-shrink-0">
+            <h3 id="taskModalTitle" class="text-base font-semibold text-slate-800 truncate pr-4">Görev Detayı</h3>
+            <button onclick="closeTaskModal()" class="text-slate-400 hover:text-slate-600 transition-colors p-1 rounded-lg hover:bg-slate-100">
+                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
+        <!-- İçerik -->
+        <div id="taskModalBody" class="flex-1 overflow-y-auto px-6 py-5">
+            <div class="flex items-center justify-center h-32 text-slate-300">
+                <svg class="animate-spin w-6 h-6" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+                </svg>
             </div>
+        </div>
+        <!-- Footer -->
+        <div class="flex items-center justify-end gap-2 px-6 py-4 border-t border-slate-200 flex-shrink-0">
+            <a id="taskModalEditLink" href="#"
+               class="inline-flex items-center gap-1.5 text-sm text-brand-600 hover:text-brand-700 font-medium">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                          d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>
+                </svg>
+                Düzenle
+            </a>
+            <button onclick="closeTaskModal()"
+                    class="px-4 py-2 text-sm text-slate-500 hover:text-slate-700 transition-colors">
+                Kapat
+            </button>
         </div>
     </div>
 </div>
 
+
+<!-- ── KANBAN JS ─────────────────────────────────────────────────────────── -->
 <script>
-// ── Faz collapse/expand ─────────────────────────────────────────
-// (mevcut togglePhase fonksiyonu project.php JS'inde zaten var, burada Kanban versiyonu)
-function toggleKanbanMs(msId) {
-    const cols = document.getElementById('ms-kanban-cols-' + msId);
-    const chev = document.getElementById('ms-chevron-' + msId);
-    if (!cols) return;
-    const isHidden = cols.classList.contains('hidden');
-    cols.classList.toggle('hidden', !isHidden);
-    if (chev) chev.style.transform = isHidden ? '' : 'rotate(-90deg)';
-}
-
 // ── Kategori filtresi ────────────────────────────────────────────
 function applyKanbanFilter() {
     const cat = document.getElementById('kanbanCatFilter').value;
     const url = new URL(window.location.href);
     if (cat) url.searchParams.set('cat', cat);
     else url.searchParams.delete('cat');
-    url.searchParams.set('view', 'board');
+    url.searchParams.delete('status'); // eski status param temizle
     window.location.href = url.toString();
 }
 
-// ── Görev Detay Modal ────────────────────────────────────────────
-let _currentTaskId = null;
+// ── Task Modal ───────────────────────────────────────────────────
 function openTaskModal(taskId) {
-    _currentTaskId = taskId;
-    document.getElementById('taskModal').classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
-    document.getElementById('taskModalBody').innerHTML =
-        '<div class="flex items-center justify-center h-32"><svg class="animate-spin w-6 h-6 text-brand-400" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg></div>';
+    const modal = document.getElementById('taskModal');
+    const panel = document.getElementById('taskModalPanel');
+    const body  = document.getElementById('taskModalBody');
+    const editLink = document.getElementById('taskModalEditLink');
 
-    // Mevcut task detail HTML'ini row'dan al (eğer varsa)
-    const detailEl = document.getElementById('detail-' + taskId);
-    if (detailEl) {
-        const inner = detailEl.querySelector('td > div');
-        if (inner) {
-            document.getElementById('taskModalBody').innerHTML = inner.innerHTML;
-            initTaskDetail(taskId);
-            return;
-        }
-    }
-    // Yoksa API'den çek (aynı endpoint tasks_data gibi)
-    fetch('api/task_detail.php?id=' + taskId)
-        .then(r => r.text())
-        .then(html => {
-            document.getElementById('taskModalBody').innerHTML = html;
-            initTaskDetail(taskId);
+    // Spinner
+    body.innerHTML = `<div class="flex items-center justify-center h-32 text-slate-300">
+        <svg class="animate-spin w-6 h-6" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+        </svg></div>`;
+
+    modal.classList.remove('hidden');
+    requestAnimationFrame(() => { panel.style.transform = 'translateX(0)'; });
+
+    editLink.href = `?id=<?= $projectId ?>&tab=tasks&edit=${taskId}`;
+
+    fetch(`api/tasks.php?id=${taskId}&detail=1`)
+        .then(r => r.json())
+        .then(data => {
+            if (data.error) { body.innerHTML = `<p class="text-red-500 text-sm">${data.error}</p>`; return; }
+            renderTaskDetail(data, body);
+            const titleEl = document.getElementById('taskModalTitle');
+            if (titleEl && data.title) titleEl.textContent = data.title;
         })
-        .catch(() => {
-            document.getElementById('taskModalBody').innerHTML =
-                '<p class="text-sm text-red-500 text-center py-8">Görev yüklenemedi.</p>';
-        });
+        .catch(() => { body.innerHTML = `<p class="text-red-500 text-sm">Yüklenemedi.</p>`; });
 }
 
 function closeTaskModal() {
-    document.getElementById('taskModal').classList.add('hidden');
-    document.body.style.overflow = '';
-    _currentTaskId = null;
+    const modal = document.getElementById('taskModal');
+    const panel = document.getElementById('taskModalPanel');
+    panel.style.transform = 'translateX(100%)';
+    setTimeout(() => modal.classList.add('hidden'), 300);
 }
 
-function initTaskDetail(taskId) {
-    // Attachment, comment, item yükle — mevcut JS fonksiyonlarını çağır
-    if (typeof loadAttachments === 'function') loadAttachments(taskId);
-    if (typeof loadTaskItems === 'function') loadTaskItems(taskId);
-    if (typeof loadTaskNotes === 'function') loadTaskNotes(taskId);
-    if (typeof loadComments === 'function') loadComments(taskId);
+function renderTaskDetail(t, container) {
+    const statusLabels = {
+        'beklemede':'Yapılacak','ilerliyor':'Devam Ediyor',
+        'durduruldu':'Beklemede','tamamlandı':'Tamamlandı'
+    };
+    const prioMap = {
+        'yüksek':'text-red-600','acil':'text-red-700','orta':'text-amber-600','düşük':'text-slate-500'
+    };
+    const html = `
+        <div class="space-y-4">
+            <div>
+                <p class="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Durum</p>
+                <span class="inline-block text-sm font-medium text-slate-700 bg-slate-100 px-2 py-0.5 rounded-lg">
+                    ${statusLabels[t.status] ?? t.status}
+                </span>
+            </div>
+            ${t.description ? `<div>
+                <p class="text-xs font-medium text-slate-400 uppercase tracking-wide mb-1">Açıklama</p>
+                <p class="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">${escHtml(t.description)}</p>
+            </div>` : ''}
+            <div class="grid grid-cols-2 gap-3">
+                ${t.assignee_name ? `<div>
+                    <p class="text-xs text-slate-400 mb-0.5">Atanan</p>
+                    <p class="text-sm font-medium text-slate-700">${escHtml(t.assignee_name)}</p>
+                </div>` : ''}
+                ${t.priority ? `<div>
+                    <p class="text-xs text-slate-400 mb-0.5">Öncelik</p>
+                    <p class="text-sm font-semibold ${prioMap[t.priority] ?? ''}">${escHtml(t.priority)}</p>
+                </div>` : ''}
+                ${t.work_month ? `<div>
+                    <p class="text-xs text-slate-400 mb-0.5">Çalışma Ayı</p>
+                    <p class="text-sm text-slate-700">${escHtml(t.work_month)}</p>
+                </div>` : ''}
+                ${t.estimated_hours ? `<div>
+                    <p class="text-xs text-slate-400 mb-0.5">Tahmini Süre</p>
+                    <p class="text-sm text-slate-700">${escHtml(String(t.estimated_hours))} saat</p>
+                </div>` : ''}
+            </div>
+            ${t.category_name ? `<div>
+                <p class="text-xs text-slate-400 mb-0.5">Kategori</p>
+                <span class="inline-flex items-center gap-1.5 text-sm text-slate-700">
+                    <span class="w-2.5 h-2.5 rounded-full" style="background:${escHtml(t.category_color??'#94a3b8')}"></span>
+                    ${escHtml(t.category_name)}
+                </span>
+            </div>` : ''}
+        </div>`;
+    container.innerHTML = html;
 }
 
-// Milestone atanmamış görev ekleme için basit yönlendirme
-function openAddTaskModal(msId) {
-    // Mevcut addTaskModal fonksiyonunu kullan, milestone'u önceden seç
-    if (typeof openAddTask === 'function') {
-        openAddTask(msId);
-    } else if (typeof document.getElementById('addTaskBtn') !== 'undefined') {
-        document.getElementById('addTaskBtn')?.click();
+function escHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ESC ile kapat
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeTaskModal(); });
+
+// ── SortableJS Kanban ────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', function () {
+    if (typeof Sortable === 'undefined') {
+        // SortableJS yüklü değilse dinamik yükle
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js';
+        s.onload = initKanbanSortable;
+        document.head.appendChild(s);
+    } else {
+        initKanbanSortable();
     }
+});
+
+function initKanbanSortable() {
+    const cols = document.querySelectorAll('.kanban-col');
+    cols.forEach(col => {
+        Sortable.create(col, {
+            group: 'kanban',
+            animation: 150,
+            ghostClass: 'kanban-ghost',
+            chosenClass: 'kanban-chosen',
+            dragClass: 'kanban-drag',
+            delay: 80,
+            delayOnTouchOnly: true,
+            filter: '.kanban-empty-placeholder',
+            onEnd: function (evt) {
+                const card      = evt.item;
+                const taskId    = card.dataset.id;
+                const toColEl   = evt.to;
+                const newStatus = toColEl.dataset.status;
+                const oldStatus = card.dataset.status;
+
+                // Boş placeholder'ı gizle/göster
+                updateEmptyPlaceholders();
+
+                // 1) Durum değiştiyse → PUT ile status güncelle
+                if (newStatus !== oldStatus) {
+                    card.dataset.status = newStatus;
+                    updateColCount(oldStatus, -1);
+                    updateColCount(newStatus, +1);
+
+                    fetch(`api/tasks.php?id=${taskId}`, {
+                        method: 'PUT',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ status: newStatus })
+                    })
+                    .then(r => r.json())
+                    .then(d => {
+                        if (!d.success && !d.ok) showKanbanToast('Durum güncellenemedi', 'error');
+                        else showKanbanToast('Durum güncellendi');
+                    })
+                    .catch(() => showKanbanToast('Bağlantı hatası', 'error'));
+                }
+
+                // 2) Sıralama: her sütundaki kartları topla ve sort_order güncelle
+                const cards = Array.from(toColEl.querySelectorAll('.kanban-card'));
+                const items = cards.map((c, i) => ({ id: parseInt(c.dataset.id), order: i + 1 }));
+                if (items.length > 1) {
+                    fetch('api/tasks.php', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ action: 'reorder', items })
+                    }).catch(() => {});
+                }
+            }
+        });
+    });
 }
 
-// Escape ile modal kapat
-document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') closeTaskModal();
-});
+function updateColCount(status, delta) {
+    const colEl = document.getElementById('col-' + status);
+    if (!colEl) return;
+    // Sütun başlığındaki badge'ı güncelle
+    const colWrapper = colEl.closest('.flex.flex-col');
+    if (!colWrapper) return;
+    const badge = colWrapper.querySelector('.rounded-full.font-medium.px-1\\.5');
+    if (!badge) return;
+    const cur = parseInt(badge.textContent) || 0;
+    badge.textContent = Math.max(0, cur + delta);
+}
+
+function updateEmptyPlaceholders() {
+    document.querySelectorAll('.kanban-col').forEach(col => {
+        const cards = col.querySelectorAll('.kanban-card');
+        let placeholder = col.querySelector('.kanban-empty-placeholder');
+        if (cards.length === 0) {
+            if (!placeholder) {
+                placeholder = document.createElement('div');
+                placeholder.className = 'kanban-empty-placeholder flex flex-col items-center justify-center gap-2 py-8 rounded-xl border-2 border-dashed border-slate-200 text-slate-300 select-none pointer-events-none';
+                placeholder.innerHTML = `<svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg><span class="text-xs">Görev yok</span>`;
+                col.appendChild(placeholder);
+            }
+        } else if (placeholder) {
+            placeholder.remove();
+        }
+    });
+}
+
+// ── Toast bildirimi ───────────────────────────────────────────────
+function showKanbanToast(msg, type = 'success') {
+    let toast = document.getElementById('kanbanToast');
+    if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'kanbanToast';
+        toast.className = 'fixed bottom-5 right-5 z-[9999] px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium transition-all duration-300 translate-y-10 opacity-0';
+        document.body.appendChild(toast);
+    }
+    toast.textContent = msg;
+    toast.className = toast.className.replace(/bg-\S+/g, '');
+    toast.classList.add(type === 'error' ? 'bg-red-500' : 'bg-emerald-500', 'text-white');
+    requestAnimationFrame(() => {
+        toast.style.transform = 'translateY(0)';
+        toast.style.opacity   = '1';
+    });
+    clearTimeout(toast._timer);
+    toast._timer = setTimeout(() => {
+        toast.style.transform = 'translateY(10px)';
+        toast.style.opacity   = '0';
+    }, 2800);
+}
+
+// Drag görsel efektleri için CSS
+const kanbanStyle = document.createElement('style');
+kanbanStyle.textContent = `
+.kanban-ghost  { opacity: 0.35; border: 2px dashed #6366f1; border-radius: 12px; }
+.kanban-chosen { box-shadow: 0 8px 25px rgba(0,0,0,0.15); transform: rotate(1.5deg); }
+.kanban-drag   { opacity: 0.9; }
+.kanban-col.sortable-over { outline-color: #6366f1 !important; background: #f5f3ff; }
+`;
+document.head.appendChild(kanbanStyle);
 </script>
