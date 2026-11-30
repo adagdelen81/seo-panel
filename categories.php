@@ -17,7 +17,7 @@ foreach ($subsRaw as $s) $subMap[$s['category_id']][] = $s;
 foreach ($categories as &$cat) $cat['subcategories'] = $subMap[$cat['id']] ?? [];
 unset($cat);
 ?>
-<?php require_once __DIR__ . '/includes/sidebar.php'; ?>
+<?php require_once __DIR__ . '/includes/navbar.php'; ?>
 
 <div class="flex items-center justify-between mb-8">
     <div>

@@ -54,7 +54,7 @@ $pColors = ['dusuk'=>'text-slate-400','normal'=>'text-blue-500','yuksek'=>'text-
 $pLabels = ['dusuk'=>'Düşük','normal'=>'Normal','yuksek'=>'Yüksek','kritik'=>'Kritik'];
 
 include __DIR__ . '/includes/header.php';
-include __DIR__ . '/includes/sidebar.php';
+include __DIR__ . '/includes/navbar.php';
 ?>
 
 <div class="flex items-center justify-between mb-5">

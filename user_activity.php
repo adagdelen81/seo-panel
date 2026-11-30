@@ -80,7 +80,7 @@ function roleBadge($role) {
     return "<span class='inline-flex px-2 py-0.5 text-xs font-medium rounded-full bg-{$color}-100 text-{$color}-700'>$label</span>";
 }
 ?>
-<?php require_once __DIR__ . '/includes/sidebar.php'; ?>
+<?php require_once __DIR__ . '/includes/navbar.php'; ?>
 
 <!-- Başlık -->
 <div class="mb-6 flex items-center justify-between">

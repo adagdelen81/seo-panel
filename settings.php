@@ -15,7 +15,7 @@ $statuses   = $pdo->query("SELECT * FROM task_statuses ORDER BY sort_order ASC")
 $priorities = $pdo->query("SELECT * FROM task_priorities ORDER BY sort_order ASC")->fetchAll();
 
 include __DIR__ . '/includes/header.php';
-include __DIR__ . '/includes/sidebar.php';
+include __DIR__ . '/includes/navbar.php';
 ?>
 
 

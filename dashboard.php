@@ -85,7 +85,7 @@ if ($user['role'] === 'admin') {
     );
 }
 ?>
-<?php require_once __DIR__ . '/includes/sidebar.php'; ?>
+<?php require_once __DIR__ . '/includes/navbar.php'; ?>
 
 <div class="flex items-center justify-between mb-6">
     <div>

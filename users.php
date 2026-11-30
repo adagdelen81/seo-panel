@@ -38,7 +38,7 @@ $roleLabels = [
     'company_member' => 'Firma Personeli',
 ];
 ?>
-<?php require_once __DIR__ . '/includes/sidebar.php'; ?>
+<?php require_once __DIR__ . '/includes/navbar.php'; ?>
 
 <div class="flex items-center justify-between mb-8">
     <div>
