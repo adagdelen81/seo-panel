@@ -131,7 +131,7 @@ foreach ($phaseOrder as $ph):
                 <?php endif; ?>
             </div>
             <div>
-                <p class="text-sm font-semibold text-slate-800"><?= htmlspecialchars($ph['name']) ?></p>
+                <p class="text-sm font-semibold text-slate-800"><?= htmlspecialchars($ph['title']) ?></p>
                 <p class="text-xs text-slate-400 mt-px"><?= count($phMss) ?> milestone &middot; <?= $phCnt ?> görev</p>
             </div>
         </div>
@@ -194,7 +194,7 @@ foreach ($phaseOrder as $ph):
                         <?php endif; ?>
                     </div>
                     <span class="text-sm font-medium text-slate-700 group-hover:text-sky-700 transition-colors">
-                        <?= htmlspecialchars($ms['name']) ?>
+                        <?= htmlspecialchars($ms['title']) ?>
                     </span>
                     <span class="text-xs text-slate-400">(<?= $msDone ?>/<?= $msCnt ?>)</span>
                 </div>
@@ -277,7 +277,7 @@ foreach ($phaseOrder as $ph):
             <button type="button"
                     onclick="wfToggle('ms-<?= $ms['id'] ?>')"
                     class="w-full flex items-center justify-between text-left">
-                <span class="text-sm font-medium text-slate-600"><?= htmlspecialchars($ms['name']) ?></span>
+                <span class="text-sm font-medium text-slate-600"><?= htmlspecialchars($ms['title']) ?></span>
                 <svg id="wf-chev-ms-<?= $ms['id'] ?>" class="w-3.5 h-3.5 text-slate-300 transition-transform duration-200"
                      fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>

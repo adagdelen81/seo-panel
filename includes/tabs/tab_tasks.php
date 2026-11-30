@@ -27,7 +27,7 @@ foreach ($phases as $ph) { $phMap[$ph['id']] = $ph; }
 $msPhaseLabel = []; // milestone_id => faz adı kısa
 foreach ($milestones as $ms) {
     if (!empty($ms['phase_id']) && isset($phMap[$ms['phase_id']])) {
-        $msPhaseLabel[$ms['id']] = $phMap[$ms['phase_id']]['name'];
+        $msPhaseLabel[$ms['id']] = $phMap[$ms['phase_id']]['title'];
     }
 }
 
@@ -175,7 +175,7 @@ $isSeoTeam = in_array($currentUserRole ?? '', ['admin', 'seo_team']);
                 <?php if ($ms): ?>
                 <span class="inline-flex items-center gap-0.5 text-[10px] font-medium bg-sky-50 text-sky-600 px-1.5 py-0.5 rounded-full border border-sky-100">
                     <svg class="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 18.657A8 8 0 016.343 7.343"/></svg>
-                    <?= mb_strimwidth(htmlspecialchars($ms['name']), 0, 22, '…') ?>
+                    <?= mb_strimwidth(htmlspecialchars($ms['title']), 0, 22, '…') ?>
                 </span>
                 <?php endif; ?>
             </div>

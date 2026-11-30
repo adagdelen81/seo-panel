@@ -340,8 +340,8 @@ switch ($method) {
                 tsc.name AS subcategory_name,
                 COALESCE(u.display_name, u.name) AS assignee_name,
                 tp.url AS target_page_url, tp.keyword AS target_page_keyword,
-                pm.name AS milestone_name,
-                pp.name AS phase_name,
+                pm.title AS milestone_name,
+                pp.title AS phase_name,
                 (SELECT COUNT(*) FROM task_items ti WHERE ti.task_id = t.id) AS items_count,
                 (SELECT COUNT(*) FROM task_items ti WHERE ti.task_id = t.id AND ti.is_done = 1) AS items_done
             FROM tasks t
