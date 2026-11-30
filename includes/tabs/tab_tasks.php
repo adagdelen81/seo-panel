@@ -47,14 +47,13 @@ foreach ($tasks as $t) {
     }
 }
 
-// Öncelik renk/etiket
-function taskPrioMeta(string $p): array {
-    return match($p) {
-        'yüksek','acil' => ['label' => $p === 'acil' ? 'Acil' : 'Yüksek', 'cls' => 'bg-red-100 text-red-700'],
-        'orta'          => ['label' => 'Orta',   'cls' => 'bg-amber-100 text-amber-700'],
-        default         => ['label' => 'Düşük',  'cls' => 'bg-slate-100 text-slate-500'],
-    };
-}
+// Öncelik renk/etiket (closure — redeclare hatası yok)
+$taskPrioMeta = fn(string $p): array => match(true) {
+    $p === 'acil'   => ['label' => 'Acil',   'cls' => 'bg-red-100 text-red-700'],
+    $p === 'yüksek' => ['label' => 'Yüksek', 'cls' => 'bg-red-100 text-red-700'],
+    $p === 'orta'   => ['label' => 'Orta',   'cls' => 'bg-amber-100 text-amber-700'],
+    default         => ['label' => 'Düşük',  'cls' => 'bg-slate-100 text-slate-500'],
+};
 
 $isSeoTeam = in_array($currentUserRole ?? '', ['admin', 'seo_team']);
 ?>
@@ -138,7 +137,7 @@ $isSeoTeam = in_array($currentUserRole ?? '', ['admin', 'seo_team']);
             $msId   = $task['milestone_id'] ?? null;
             $ms     = $msId ? ($milestoneMap[$msId] ?? null) : null;
             $phLbl  = $msId && isset($msPhaseLabel[$msId]) ? $msPhaseLabel[$msId] : null;
-            $prio   = taskPrioMeta($task['priority'] ?? 'düşük');
+            $prio   = $taskPrioMeta($task['priority'] ?? 'düşük');
             $catClr = $task['category_color'] ?? '#94a3b8';
         ?>
         <div class="kanban-card bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-all cursor-pointer group"

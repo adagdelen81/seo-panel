@@ -32,22 +32,18 @@ foreach ($tasks as $task) {
     else        $noMsTasks[] = $task;
 }
 
-// Durum → renk/kısa etiket
-function wfStatusPill(string $st): string {
-    return match($st) {
-        'ilerliyor'  => '<span class="inline-block text-[9px] font-semibold bg-blue-100 text-blue-600 px-1.5 py-px rounded-full">Devam</span>',
-        'tamamlandı' => '<span class="inline-block text-[9px] font-semibold bg-emerald-100 text-emerald-600 px-1.5 py-px rounded-full">✓</span>',
-        'durduruldu' => '<span class="inline-block text-[9px] font-semibold bg-amber-100 text-amber-700 px-1.5 py-px rounded-full">Bekl.</span>',
-        default      => '',
-    };
-}
+// Durum → renk/kısa etiket (closure — redeclare hatası yok)
+$wfStatusPill = fn(string $st): string => match($st) {
+    'ilerliyor'  => '<span class="inline-block text-[9px] font-semibold bg-blue-100 text-blue-600 px-1.5 py-px rounded-full">Devam</span>',
+    'tamamlandı' => '<span class="inline-block text-[9px] font-semibold bg-emerald-100 text-emerald-600 px-1.5 py-px rounded-full">✓</span>',
+    'durduruldu' => '<span class="inline-block text-[9px] font-semibold bg-amber-100 text-amber-700 px-1.5 py-px rounded-full">Bekl.</span>',
+    default      => '',
+};
 
-// İlerleme yüzdesi hesapla
-function wfProgress(array $tasks): int {
-    if (!$tasks) return 0;
-    $done = count(array_filter($tasks, fn($t) => $t['status'] === 'tamamlandı'));
-    return (int) round($done / count($tasks) * 100);
-}
+// İlerleme yüzdesi hesapla (closure)
+$wfProgress = fn(array $t): int => $t
+    ? (int) round(count(array_filter($t, fn($x) => $x['status'] === 'tamamlandı')) / count($t) * 100)
+    : 0;
 
 $totalTasks    = count($tasks);
 $doneTasks     = count(array_filter($tasks, fn($t) => $t['status'] === 'tamamlandı'));
@@ -107,7 +103,7 @@ foreach ($phaseOrder as $ph):
     foreach ($phMss as $ms) {
         foreach (($tasksByMs[$ms['id']] ?? []) as $t) $phTasks[] = $t;
     }
-    $phPct  = wfProgress($phTasks);
+    $phPct  = $wfProgress($phTasks);
     $phDone = count(array_filter($phTasks, fn($t) => $t['status'] === 'tamamlandı'));
     $phCnt  = count($phTasks);
     $allDone = $phCnt > 0 && $phDone === $phCnt;
@@ -172,7 +168,7 @@ foreach ($phaseOrder as $ph):
 
         <?php foreach ($phMss as $ms):
             $msTasks  = $tasksByMs[$ms['id']] ?? [];
-            $msPct    = wfProgress($msTasks);
+            $msPct    = $wfProgress($msTasks);
             $msDone   = count(array_filter($msTasks, fn($t) => $t['status'] === 'tamamlandı'));
             $msCnt    = count($msTasks);
             $msAllDone= $msCnt > 0 && $msDone === $msCnt;
@@ -253,7 +249,7 @@ foreach ($phaseOrder as $ph):
 
                     <!-- Durum pill -->
                     <div class="ml-auto flex-shrink-0">
-                        <?= wfStatusPill($task['status'] ?? 'beklemede') ?>
+                        <?= $wfStatusPill($task['status'] ?? 'beklemede') ?>
                     </div>
                 </div>
                 <?php endforeach; ?>
@@ -295,7 +291,7 @@ foreach ($phaseOrder as $ph):
                     <span class="text-xs text-slate-600 group-hover:text-brand-600 transition-colors">
                         <?= htmlspecialchars($task['title']) ?>
                     </span>
-                    <?= wfStatusPill($task['status'] ?? 'beklemede') ?>
+                    <?= $wfStatusPill($task['status'] ?? 'beklemede') ?>
                 </div>
                 <?php endforeach; ?>
             </div>
@@ -332,7 +328,7 @@ foreach ($phaseOrder as $ph):
             <span class="text-xs text-slate-600 group-hover:text-brand-600 transition-colors flex-1">
                 <?= htmlspecialchars($task['title']) ?>
             </span>
-            <?= wfStatusPill($task['status'] ?? 'beklemede') ?>
+            <?= $wfStatusPill($task['status'] ?? 'beklemede') ?>
         </div>
         <?php endforeach; ?>
     </div>
