@@ -313,6 +313,15 @@ function openTaskModal(taskId) {
             renderTaskDetail(data, body);
             const titleEl = document.getElementById('taskModalTitle');
             if (titleEl && data.title) titleEl.textContent = data.title;
+            // "Düzenle" butonunu mevcut editTask() fonksiyonuna bağla
+            editLink.removeAttribute('href');
+            editLink.onclick = function(e) {
+                e.preventDefault();
+                closeTaskModal();
+                if (typeof editTask === 'function') {
+                    editTask(data);
+                }
+            };
         })
         .catch(() => { body.innerHTML = `<p class="text-red-500 text-sm">Yüklenemedi.</p>`; });
 }
