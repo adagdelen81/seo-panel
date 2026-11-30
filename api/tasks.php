@@ -330,6 +330,43 @@ switch ($method) {
         echo json_encode(['success' => true]);
         break;
 
+    case 'GET':
+        $id = (int)($_GET['id'] ?? 0);
+        if (!$id) { http_response_code(400); echo json_encode(['error' => 'ID gereklidir']); exit; }
+
+        $stmt = $pdo->prepare("
+            SELECT t.*,
+                tc.name  AS category_name,  tc.color AS category_color,
+                tsc.name AS subcategory_name,
+                COALESCE(u.display_name, u.name) AS assignee_name,
+                tp.url AS target_page_url, tp.keyword AS target_page_keyword,
+                pm.name AS milestone_name,
+                pp.name AS phase_name,
+                (SELECT COUNT(*) FROM task_items ti WHERE ti.task_id = t.id) AS items_count,
+                (SELECT COUNT(*) FROM task_items ti WHERE ti.task_id = t.id AND ti.is_done = 1) AS items_done
+            FROM tasks t
+            LEFT JOIN task_categories    tc  ON t.category_id    = tc.id
+            LEFT JOIN task_subcategories tsc ON t.subcategory_id = tsc.id
+            LEFT JOIN users              u   ON t.assignee_id    = u.id
+            LEFT JOIN target_pages       tp  ON t.target_page_id = tp.id
+            LEFT JOIN project_milestones pm  ON t.milestone_id   = pm.id
+            LEFT JOIN project_phases     pp  ON pm.phase_id      = pp.id
+            WHERE t.id = ?");
+        $stmt->execute([$id]);
+        $task = $stmt->fetch();
+
+        if (!$task || !canAccessProject($pdo, $task['project_id'], $userId, $userRole, $companyId)) {
+            http_response_code(403); echo json_encode(['error' => 'Erişim yok']); exit;
+        }
+
+        // Alt görevler
+        $items = $pdo->prepare("SELECT * FROM task_items WHERE task_id = ? ORDER BY sort_order ASC, id ASC");
+        $items->execute([$id]);
+        $task['items'] = $items->fetchAll();
+
+        echo json_encode($task);
+        break;
+
     default:
         http_response_code(405);
         echo json_encode(['error' => 'Method not allowed']);
