@@ -343,7 +343,7 @@ switch ($method) {
                 pm.title AS milestone_name,
                 pp.title AS phase_name,
                 (SELECT COUNT(*) FROM task_items ti WHERE ti.task_id = t.id) AS items_count,
-                (SELECT COUNT(*) FROM task_items ti WHERE ti.task_id = t.id AND ti.is_done = 1) AS items_done
+                (SELECT COUNT(*) FROM task_items ti WHERE ti.task_id = t.id AND ti.is_used = 1) AS items_done
             FROM tasks t
             LEFT JOIN task_categories    tc  ON t.category_id    = tc.id
             LEFT JOIN task_subcategories tsc ON t.subcategory_id = tsc.id
