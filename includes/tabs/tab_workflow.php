@@ -156,6 +156,7 @@ foreach ($phaseOrder as $ph):
             <!-- Chevron -->
             <svg id="wf-chev-phase-<?= $phId ?>"
                  class="w-4 h-4 text-slate-400 transition-transform duration-200"
+                 style="<?= $allDone ? '' : 'transform:rotate(-180deg)' ?>"
                  fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
             </svg>
@@ -163,7 +164,7 @@ foreach ($phaseOrder as $ph):
     </button>
 
     <!-- Milestone listesi -->
-    <div id="phase-<?= $phId ?>" class="wf-phase-body divide-y divide-slate-100">
+    <div id="phase-<?= $phId ?>" class="wf-phase-body divide-y divide-slate-100 <?= $allDone ? 'hidden' : '' ?>">
 
         <?php if (empty($phMss)): ?>
         <div class="px-5 py-4 text-xs text-slate-400 italic">Bu fazda milestone yok.</div>
@@ -211,6 +212,7 @@ foreach ($phaseOrder as $ph):
                     <?php endif; ?>
                     <svg id="wf-chev-ms-<?= $ms['id'] ?>"
                          class="w-3.5 h-3.5 text-slate-300 transition-transform duration-200"
+                         style="<?= $msAllDone ? '' : 'transform:rotate(-180deg)' ?>"
                          fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
                     </svg>
@@ -218,7 +220,7 @@ foreach ($phaseOrder as $ph):
             </button>
 
             <!-- Görev listesi -->
-            <div id="ms-<?= $ms['id'] ?>" class="wf-ms-body mt-2 space-y-1 pl-7 hidden">
+            <div id="ms-<?= $ms['id'] ?>" class="wf-ms-body mt-2 space-y-1 pl-7 <?= $msAllDone ? 'hidden' : '' ?>">
                 <?php if (empty($msTasks)): ?>
                 <p class="text-xs text-slate-300 italic py-1">Görev yok</p>
                 <?php endif; ?>
@@ -346,8 +348,8 @@ function wfToggle(id) {
     const el   = document.getElementById(id);
     const chev = document.getElementById('wf-chev-' + id);
     if (!el) return;
-    const hidden = el.classList.toggle('hidden');
-    if (chev) chev.style.transform = hidden ? '' : 'rotate(-180deg)';
+    const isNowHidden = el.classList.toggle('hidden');
+    if (chev) chev.style.transform = isNowHidden ? 'rotate(0deg)' : 'rotate(-180deg)';
 }
 
 function wfOpenTask(taskId) {
