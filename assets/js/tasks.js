@@ -1936,9 +1936,10 @@ function togglePhase(phaseId) {
     var container = document.getElementById('phase-ms-' + phaseId);
     var btn       = document.getElementById('phase-toggle-btn-' + phaseId);
     var knob      = document.getElementById('phase-toggle-knob-' + phaseId);
+    var chev      = document.getElementById('phase-chev-' + phaseId); // Kanban chevron
     if (!container) return;
     var collapsed = container.classList.toggle('hidden');
-    // Switch g\u00f6r\u00fcn\u00fcm\u00fc
+    // Switch g\u00f6r\u00fcn\u00fcm\u00fc (Liste modu)
     if (btn) {
         btn.classList.toggle('bg-indigo-400', !collapsed);
         btn.classList.toggle('bg-slate-200', collapsed);
@@ -1946,6 +1947,8 @@ function togglePhase(phaseId) {
     if (knob) {
         knob.classList.toggle('translate-x-4', !collapsed);
     }
+    // Chevron (Kanban modu)
+    if (chev) chev.style.transform = collapsed ? 'rotate(-90deg)' : '';
     // DB'ye kaydet
     _saveUIPref('phase_open_' + phaseId, !collapsed);
 }
@@ -1976,15 +1979,18 @@ async function applyUIPrefs() {
         var btn       = document.getElementById('phase-toggle-btn-' + phaseId);
         var knob      = document.getElementById('phase-toggle-knob-' + phaseId);
         if (!container) return;
+        var chev = document.getElementById('phase-chev-' + phaseId);
         var isOpen = _getPref('phase_open_' + phaseId, false);
         if (isOpen) {
             container.classList.remove('hidden');
             if (btn)  { btn.classList.add('bg-indigo-400'); btn.classList.remove('bg-slate-200'); }
             if (knob) knob.classList.add('translate-x-4');
+            if (chev) chev.style.transform = '';
         } else {
             container.classList.add('hidden');
             if (btn)  { btn.classList.remove('bg-indigo-400'); btn.classList.add('bg-slate-200'); }
             if (knob) knob.classList.remove('translate-x-4');
+            if (chev) chev.style.transform = 'rotate(-90deg)';
         }
     });
 }
