@@ -1,0 +1,124 @@
+/* ─── Kompakt UI Ölçeği ─────────────────────────────────────────── */
+html { font-size: 13.5px; }
+
+/* Sidebar */
+#sidebar { width: 220px; }
+.lg\:ml-64 { margin-left: 220px; }
+#sidebar .h-16,
+header.sticky { height: 52px; }
+#sidebar nav a { padding: 5px 10px; font-size: 0.78rem; }
+#sidebar nav a svg { width: 16px; height: 16px; }
+#sidebar .px-6 { padding-left: 16px; padding-right: 16px; }
+#sidebar .px-3 { padding-left: 10px; padding-right: 10px; }
+
+/* Ana içerik padding */
+main.flex-1 { padding: 1.1rem 1.5rem; }
+
+/* Buton boyutları */
+a[class*="px-4 py-2\.5"], button[class*="px-4 py-2\.5"] { padding: 7px 14px; font-size: 0.78rem; }
+a[class*="px-3 py-1\.5"], button[class*="px-3 py-1\.5"] { padding: 4px 10px; font-size: 0.72rem; }
+
+/* Input / select / textarea */
+input[class*="px-3 py-2\.5"],
+select[class*="px-3 py-2\.5"],
+textarea[class*="px-3 py-2\.5"] {
+    padding: 6px 10px;
+    font-size: 0.78rem;
+}
+
+/* Tablo */
+table td, table th { font-size: 0.76rem; padding: 5px 8px; }
+
+/* Modal */
+.max-w-lg  { max-width: 460px; }
+.max-w-2xl { max-width: 580px; }
+.modal-content.p-6 { padding: 18px; }
+
+/* Başlıklar */
+h1.text-lg  { font-size: 0.95rem; }
+h3.text-lg  { font-size: 0.9rem; }
+p.text-xl.font-bold { font-size: 1.1rem; }
+p.text-2xl.font-bold { font-size: 1.3rem; }
+p.text-3xl.font-bold { font-size: 1.5rem; }
+
+/* Tab nav */
+nav a[class*="px-4 py-2\.5"] { padding: 5px 12px; font-size: 0.76rem; }
+
+/* Kart padding */
+.p-5 { padding: 14px; }
+.p-6 { padding: 16px; }
+.px-5 { padding-left: 14px; padding-right: 14px; }
+.px-6 { padding-left: 16px; padding-right: 16px; }
+.py-4 { padding-top: 10px; padding-bottom: 10px; }
+.gap-6 { gap: 16px; }
+.gap-4 { gap: 12px; }
+.mb-6 { margin-bottom: 16px; }
+.mb-4 { margin-bottom: 10px; }
+
+/* Badge */
+.text-xs { font-size: 0.68rem; }
+
+/* ─────────────────────────────────────────────────────────────── */
+
+/* Modal animations */
+.modal-backdrop { transition: opacity 0.2s ease; }
+.modal-content { transition: transform 0.2s ease, opacity 0.2s ease; }
+.modal-enter .modal-content { transform: scale(0.95); opacity: 0; }
+.modal-active .modal-content { transform: scale(1); opacity: 1; }
+
+/* Sortable ghost */
+.sortable-ghost { opacity: 0.4; background: #eff6ff !important; }
+.sortable-chosen { box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+.sortable-drag { box-shadow: 0 8px 24px rgba(0,0,0,0.15); }
+
+/* Custom scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+/* Toast notification */
+.toast {
+    position: fixed; bottom: 20px; right: 20px; z-index: 9999;
+    padding: 10px 16px; border-radius: 8px; font-size: 13px; font-weight: 500;
+    transform: translateY(100px); opacity: 0;
+    transition: transform 0.3s ease, opacity 0.3s ease;
+}
+.toast.show { transform: translateY(0); opacity: 1; }
+.toast-success { background: #10b981; color: #fff; }
+.toast-error { background: #ef4444; color: #fff; }
+
+/* Badge dot */
+.status-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+
+/* Inline select for task table */
+.inline-select {
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 6px center;
+    padding-right: 20px;
+    outline: none;
+    transition: box-shadow 0.15s ease, background-color 0.15s ease;
+}
+.inline-select:hover { opacity: 0.85; }
+
+/* Task detail expand animation */
+.task-detail td > div {
+    animation: slideDown 0.2s ease-out;
+}
+@keyframes slideDown {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* Task row hover */
+.task-row:hover .handle { color: #94a3b8; }
+
+/* Proje Tipi Seçici */
+.type-option { border-color: #e2e8f0; }
+.type-option:has(input:checked) {
+    border-color: var(--type-color, #3b82f6);
+    background: color-mix(in srgb, var(--type-color, #3b82f6) 8%, white);
+}

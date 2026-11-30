@@ -1,0 +1,12 @@
+config/database.php
+*.log
+.env
+gsc-service-account.json
+/vendor/
+error_log
+api/error_log
+*.bak
+*_ydk.php
+*333.php
+*1.php
+gsc-service-account.json
