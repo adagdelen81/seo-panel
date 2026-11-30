@@ -81,10 +81,7 @@ foreach ($projects as $project) {
         fetchQueryStats($gsc, $pdo, $projectId, $siteUrl, $startDate, $endDate);
 
         // 4. Sayfa+Sorgu istatistikleri — hedef sayfa organik performansı için
-        // Her zaman son 30 günü çeker (missingDates aralığından bağımsız)
-        $pqStart = date('Y-m-d', strtotime('-30 days'));
-        $pqEnd   = date('Y-m-d', strtotime('-3 days')); // GSC 3 gün gecikme
-        fetchPageQueryStats($gsc, $pdo, $projectId, $siteUrl, $pqStart, $pqEnd);
+        fetchPageQueryStats($gsc, $pdo, $projectId, $siteUrl, $startDate, $endDate);
 
         echo "  [OK] Veriler kaydedildi.\n";
 
@@ -143,12 +140,13 @@ function fetchDailyStats(GscClient $gsc, PDO $pdo, int $projectId, string $siteU
 function fetchPageStats(GscClient $gsc, PDO $pdo, int $projectId, string $siteUrl, string $start, string $end): void {
     $rows = $gsc->query($siteUrl, $start, $end, ['date', 'page'], 500);
 
-    $stmt = $pdo->prepare("INSERT INTO gsc_page_stats
+    // Eski kayıtları sil, yeniden ekle
+    $pdo->prepare("DELETE FROM gsc_page_stats WHERE project_id = ? AND stat_date BETWEEN ? AND ?")
+        ->execute([$projectId, $start, $end]);
+
+    $stmt = $pdo->prepare("INSERT IGNORE INTO gsc_page_stats
         (project_id, stat_date, page_url, clicks, impressions, ctr, position)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE
-        clicks=VALUES(clicks), impressions=VALUES(impressions),
-        ctr=VALUES(ctr), position=VALUES(position)");
+        VALUES (?, ?, ?, ?, ?, ?, ?)");
 
     foreach ($rows as $row) {
         $stmt->execute([
@@ -167,12 +165,12 @@ function fetchPageStats(GscClient $gsc, PDO $pdo, int $projectId, string $siteUr
 function fetchQueryStats(GscClient $gsc, PDO $pdo, int $projectId, string $siteUrl, string $start, string $end): void {
     $rows = $gsc->query($siteUrl, $start, $end, ['date', 'query'], 1000);
 
-    $stmt = $pdo->prepare("INSERT INTO gsc_query_stats
+    $pdo->prepare("DELETE FROM gsc_query_stats WHERE project_id = ? AND stat_date BETWEEN ? AND ?")
+        ->execute([$projectId, $start, $end]);
+
+    $stmt = $pdo->prepare("INSERT IGNORE INTO gsc_query_stats
         (project_id, stat_date, query, clicks, impressions, ctr, position)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE
-        clicks=VALUES(clicks), impressions=VALUES(impressions),
-        ctr=VALUES(ctr), position=VALUES(position)");
+        VALUES (?, ?, ?, ?, ?, ?, ?)");
 
     foreach ($rows as $row) {
         $stmt->execute([

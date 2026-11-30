@@ -99,13 +99,12 @@ try {
     }
 
     // Sayfa istatistikleri
-    $rows = $gsc->query($siteUrl, $startDate, $endDate, ['date', 'page'], 25000);
-    $stmt = $pdo->prepare("INSERT INTO gsc_page_stats
+    $pdo->prepare("DELETE FROM gsc_page_stats WHERE project_id = ? AND stat_date BETWEEN ? AND ?")
+        ->execute([$projectId, $startDate, $endDate]);
+    $rows = $gsc->query($siteUrl, $startDate, $endDate, ['date', 'page'], 500);
+    $stmt = $pdo->prepare("INSERT IGNORE INTO gsc_page_stats
         (project_id, stat_date, page_url, clicks, impressions, ctr, position)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE
-        clicks=VALUES(clicks), impressions=VALUES(impressions),
-        ctr=VALUES(ctr), position=VALUES(position)");
+        VALUES (?, ?, ?, ?, ?, ?, ?)");
     foreach ($rows as $row) {
         $stmt->execute([$projectId, $row['keys'][0], $row['keys'][1],
             (int)($row['clicks'] ?? 0), (int)($row['impressions'] ?? 0),
@@ -113,13 +112,12 @@ try {
     }
 
     // Sorgu istatistikleri
+    $pdo->prepare("DELETE FROM gsc_query_stats WHERE project_id = ? AND stat_date BETWEEN ? AND ?")
+        ->execute([$projectId, $startDate, $endDate]);
     $rows = $gsc->query($siteUrl, $startDate, $endDate, ['date', 'query'], 1000);
-    $stmt = $pdo->prepare("INSERT INTO gsc_query_stats
+    $stmt = $pdo->prepare("INSERT IGNORE INTO gsc_query_stats
         (project_id, stat_date, query, clicks, impressions, ctr, position)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE
-        clicks=VALUES(clicks), impressions=VALUES(impressions),
-        ctr=VALUES(ctr), position=VALUES(position)");
+        VALUES (?, ?, ?, ?, ?, ?, ?)");
     foreach ($rows as $row) {
         $stmt->execute([$projectId, $row['keys'][0], $row['keys'][1],
             (int)($row['clicks'] ?? 0), (int)($row['impressions'] ?? 0),
